@@ -1,50 +1,84 @@
-const express = require("express");
-const cors = require("cors");
-
+const express = require('express');
+const cors = require('cors');
 const app = express();
+const port = 3000; 
 
-// CORS FIX
-app.use(cors({
-  origin: "*",         // Cho phép mọi origin, kể cả origin=null
-  methods: ["POST"],   // Dùng POST cho MCP tools
-  allowedHeaders: ["Content-Type"]
-}));
-
+app.use(cors());
 app.use(express.json());
 
-let todos = [];
-let id = 1;
+// 🛠️ Simple To-Do DB (in-memory)
+let todos = [
+    { id: 1, text: "MCP-UI project", completed: false },
+];
+let nextId = 3;
 
-// CREATE
-app.post("/tools/todo_create", (req, res) => {
-  const { text } = req.body;
-  const todo = { id: id++, text };
-  todos.push(todo);
-  res.json(todo);
+
+const toolHandlers = {
+    // todo_create (Expect arguments: { text: "..." })
+    todo_create: (data) => {
+        const text = data.text;
+        if (!text) return { success: false, error: "Text required" };
+
+        const newTodo = { id: nextId, text: text, completed: false };
+        todos.push(newTodo);
+        nextId++;
+        return { success: true, id: newTodo.id }; 
+    },
+
+    // todo_list (Expect return array trực tiếp)
+    todo_list: () => {
+        // Return array To-Do
+        return todos; 
+    },
+
+    // todo_update (Expect arguments: { id: N, text: "..." })
+    todo_update: (data) => {
+        const todoId = data.id;
+        const todo = todos.find(t => t.id === todoId);
+
+        if (!todo) return { success: false, error: `Todo with id ${todoId} not found` };
+
+        if (data.text !== undefined) todo.text = data.text; 
+
+        return { success: true };
+    },
+
+    // todo_delete (Expect arguments: { id: N })
+    todo_delete: (data) => {
+        const initialLength = todos.length;
+        todos = todos.filter(t => t.id !== data.id);
+        
+        return { success: todos.length < initialLength };
+    }
+};
+
+// --- Endpoint MCP Tiêu chuẩn ---
+app.post('/api/tool/execute', (req, res) => {
+    // Get tool_name and arguments form body, exactly follow the MCP structure
+    const { tool_name, arguments } = req.body; 
+
+    if (!tool_name || !toolHandlers[tool_name]) {
+        return res.status(404).json({ error: "Tool not found" });
+    }
+
+    try {
+        const toolResult = toolHandlers[tool_name](arguments || {});
+        
+        const responseBody = {
+            tool_name: tool_name,
+            result: toolResult
+        };
+
+        // Server return data follow by the MCP structure: { tool_name, result: [...] }
+        res.json(responseBody);
+        
+    } catch (error) {
+        console.error(`Error executing tool ${tool_name}:`, error);
+        res.status(500).json({ success: false, error: 'Internal server error' });
+    }
 });
 
-// LIST
-app.post("/tools/todo_list", (req, res) => {
-  res.json(todos);
-});
-
-// UPDATE
-app.post("/tools/todo_update", (req, res) => {
-  const { id, text } = req.body;
-  const todo = todos.find((t) => t.id === id);
-  if (!todo) return res.json({ error: "Not found" });
-  todo.text = text;
-  res.json(todo);
-});
-
-// DELETE
-app.post("/tools/todo_delete", (req, res) => {
-  const { id } = req.body;
-  todos = todos.filter((t) => t.id !== id);
-  res.json({ success: true });
-});
-
-const PORT = 3000;
-app.listen(PORT, () => {
-  console.log("HTTP API server running on port", PORT);
+app.listen(port, () => {
+    console.log(`🚀 Final MCP Server (Node.js) running at http://localhost:${port}`);
+    console.log(`💡 Endpoint: POST http://localhost:3000/api/tool/execute`);
 });

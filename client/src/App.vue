@@ -16,23 +16,40 @@ export default {
   },
   methods: {
     async callTool(name, body = {}) {
+      // 1. Define the payload according to the MCP structure tool_name và arguments
+      const mcpPayload = {
+          tool_name: name,
+          arguments: body 
+      };
+
       try {
-        const res = await fetch(`${this.API_BASE}/tools/${name}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
+          // 2. Send a request to the server’s common endpoint
+          const res = await fetch(`${this.API_BASE}/api/tool/execute`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(mcpPayload) // Gửi payload MCP
+          });
 
-        if (!res.ok) {
-          throw new Error(`HTTP error! status: ${res.status}`);
-        }
+          if (!res.ok) {
+              throw new Error(`HTTP error! status: ${res.status}`);
+          }
 
-        return await res.json();
+          const data = await res.json();
+          
+          // Make sure the loadTodos function receives the array directly from the result
+          // If the server returns { tool_name: '...', result: [...] }
+          if (name === 'todo_list' && data.result) {
+              return data.result; 
+          }
+
+          // Return result
+          return data.result; 
+          
       } catch (error) {
-        console.error('API Error:', error);
-        throw error;
+          console.error('API Error:', error);
+          throw error;
       }
-    },
+  },
 
     async loadTodos() {
       this.loading = true;
